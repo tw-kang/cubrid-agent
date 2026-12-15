@@ -38,7 +38,9 @@ These *test perspectives* say what a TC under `shell/` checks. How to write the 
 
 Shell TCs run on shared machines that CTP drives without a terminal. The checks below give results that depend on the machine or never finish there, and each rule says what to do instead.
 
-**Judge a shell TC by states only, and put a check on elapsed time or resource usage in `shell_perf`.** Other loads on the *CI pod* and in *VM daily* change a measured time or size from run to run, while a state (a row, a message, a file, a process) stays the same. Example: the TC checks that the query returns its 100 rows; a check that it ran within 2 seconds or used less than 1 GB of memory goes to `shell_perf`.
+**Put a check on elapsed time in `shell_perf`, and keep a check on a memory size in `shell`.** Other loads on the *CI pod* and in *VM daily* change a measured time from run to run. Example: the check of `shell/_06_issues/_26_2h/cbrd_27244` that its csql process grows by no more than 2048 KB over each batch of 500 statements stays in `shell`; a check that a query ran within 2 seconds goes to `shell_perf`.
+
+**Put a TC that uses so much CPU or disk I/O that it slows the other VMs on its host in `shell_perf`, and let the review of the `shell_perf` owner judge it, with no fixed number.** `shell_perf` runs on machines of its own instead of VMs. Example: `shell_perf/_06_issues/_25_1h/cbrd_24741/04_stress_concurrency_ha` creates 20 databases of the default size and wrote to disk faster than 100 MB/s for 331 to 344 seconds of a run, so its review put it in `shell_perf`; `03_stress_memory` of the same issue did so for 5 to 16 seconds and stayed out of it.
 
 **Mask or extract the values that change from run to run before you compare output, and leave a value unmasked when it is what the TC checks.** PIDs, ports, host names, timestamps, absolute paths, and version strings differ on every machine and run; how to call the normalizing functions is in the [writing rules](writing-rules.md#new-tc). Example: the TC runs `sed -i 's/pid [0-9][0-9]*/pid ?/' out.log` before the comparison, so `pid 12345` and `pid 678` compare equal.
 
