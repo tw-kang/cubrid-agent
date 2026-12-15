@@ -22,10 +22,10 @@ All notable changes to cubrid-agent are documented here. The format follows
   when `origin/develop` of its clone has no file at that path but has a file of the same name in
   another half-year directory of `sql/_13_issues/`. Before, such a file passed in the current
   half-year. In an older half-year such a file failed already, and its message now names the
-  `origin/develop` path instead of the current half-year. The submit gate blocks while the check fails. The whole file
-  name decides: a new split file such as `cbrd_xxxxx_<keyword>.sql` passes when `origin/develop`
-  has no file of that name, and a file of that name outside `sql/_13_issues/` does not count. A
-  file git already tracks passes as before.
+  `origin/develop` path instead of the current half-year. The submit gate blocks while the check
+  fails. The whole file name decides: a new split file such as `cbrd_xxxxx_<keyword>.sql` passes
+  when `origin/develop` has no file of that name, and a file of that name outside
+  `sql/_13_issues/` does not count. A file git already tracks passes as before.
 
 - (patch) **`scout.sh` names the path a backport keeps.** For a Correct Error issue whose TC is
   already on `origin/develop` of `$TC`, the scout prints that path with "a backport keeps this
