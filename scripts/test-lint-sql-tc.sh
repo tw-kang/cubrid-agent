@@ -297,13 +297,18 @@ never_says "  ... and says nothing about the Coverage list" "Coverage"
 # branch the file is new to git but its path is on origin/develop. _20_1h is never this half-year.
 # The develop copy differs from the backport on purpose: a backport may change the TC.
 G="$T/tcg"; OLD=_20_1h
-mkdir -p "$G/sql/_13_issues/$OLD/cases"
+GI="$G/sql/_13_issues"
+mkdir -p "$GI/$OLD/cases" "$GI/$HALF/cases" "$G/sql/_36_guava/cbrd_99999/cases"
 git init -q "$G"
-printf 'SELECT 0;\n' > "$G/sql/_13_issues/$OLD/cases/cbrd_99999.sql"
+for f in "$GI/$OLD/cases/cbrd_99999.sql" "$GI/$HALF/cases/cbrd_99999_same.sql" \
+         "$G/sql/_36_guava/cbrd_99999/cases/cbrd_99999_rel.sql" \
+         "$GI/$OLD/cases/cbrd_99999_old.sql" "$GI/$HALF/cases/cbrd_99999_old.sql"; do
+  printf 'SELECT 0;\n' > "$f"
+done
 git -C "$G" add -A
 git -C "$G" -c user.email=t@t -c user.name=t commit -q -m develop
 git -C "$G" update-ref refs/remotes/origin/develop HEAD
-git -C "$G" rm -q --cached "sql/_13_issues/$OLD/cases/cbrd_99999.sql"
+git -C "$G" rm -q --cached "sql/_13_issues/$OLD/cases/cbrd_99999.sql" "sql/_13_issues/$HALF/cases/cbrd_99999_same.sql"
 
 seed_manifest "Correct Error"
 { good_header CBRD-99999; body; } > "$G/sql/_13_issues/$OLD/cases/cbrd_99999.sql"
@@ -318,6 +323,35 @@ lint "$G/sql/_13_issues/_20_2h/cases/cbrd_99999.sql"
 expect "a new case in an old half-year that origin/develop does not hold" placement false
 says   "  ... names the half-year rule" "wrong half-year dir"
 says   "  ... and says how a backport is told apart" "A backport keeps the path its TC has on origin/develop, and origin/develop here has no such file — fetch origin develop if the develop TC is merged"
+
+# In this half-year a new file is a new case only when origin/develop has no file of that name in
+# another half-year dir: if it has one, the file is a backport written in the wrong place.
+seed_manifest "Correct Error"
+{ good_header CBRD-99999; body; } > "$GI/$HALF/cases/cbrd_99999.sql"
+lint "$GI/$HALF/cases/cbrd_99999.sql"
+expect "a backport in this half-year while origin/develop holds its name in another half-year" placement false
+says   "  ... and names the path to use" "wrong dir for a backport: origin/develop holds a TC of this file name at sql/_13_issues/$OLD/cases/cbrd_99999.sql, and a backport keeps that path — write it there, not in $HALF"
+says   "  ... and how a new case gets out of it" "A new case needs a file name that origin/develop does not hold under sql/_13_issues/"
+
+seed_manifest "Correct Error"
+{ good_header CBRD-99999; body; } > "$GI/$HALF/cases/cbrd_99999_join.sql"
+lint "$GI/$HALF/cases/cbrd_99999_join.sql"
+expect "a new case in this half-year whose file name origin/develop does not hold" placement true
+
+seed_manifest "Correct Error"
+{ good_header CBRD-99999; body; } > "$GI/$HALF/cases/cbrd_99999_same.sql"
+lint "$GI/$HALF/cases/cbrd_99999_same.sql"
+expect "a backport at its origin/develop path in this half-year" placement true
+
+seed_manifest "Correct Error"
+{ good_header CBRD-99999; body; } > "$GI/$HALF/cases/cbrd_99999_rel.sql"
+lint "$GI/$HALF/cases/cbrd_99999_rel.sql"
+expect "a new case whose file name origin/develop holds only outside _13_issues" placement true
+
+seed_manifest "Correct Error"
+{ good_header CBRD-99999; body; } > "$GI/$HALF/cases/cbrd_99999_old.sql"
+lint "$GI/$HALF/cases/cbrd_99999_old.sql"
+expect "an edit to a tracked case in this half-year" placement true
 
 # ── the session mark ─────────────────────────────────────────────────────────────────────────────
 # gate-stop.sh reads $HOME state, so it needs to know whether THIS session touched a testcase. This
