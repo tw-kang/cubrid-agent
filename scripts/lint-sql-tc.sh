@@ -166,23 +166,23 @@ esac
 # _25_2h, the same ambiguity that once sent bug TCs to a release dir.
 # Only a NEW case file has to land in the current half-year: old dirs keep receiving edits to
 # existing TCs long after they stop receiving new cases, and flagging those would be noise.
-# A backport is not new either: the rulebook keeps the path the TC has on origin/develop.
-# In the current half-year that makes a file named like an origin/develop TC in another half-year
-# dir a misplaced backport. The whole file name is the key, not the issue number, so a new split
-# file (cbrd_N_<keyword>.sql) still passes.
+# A backport is not new either: the rulebook keeps the path the TC has on origin/develop. So a new
+# file named like an origin/develop TC at another _13_issues path is a misplaced backport, in any
+# half-year. The whole file name is the key, not the issue number, so a new split file
+# (cbrd_N_<keyword>.sql) still passes.
 halfyear=true
 _devtc=""
 _curhy="_$(date +%y)_$([ "$(date +%-m)" -le 6 ] && echo 1 || echo 2)h"
 if [ "$_tree" = issues ]; then
   _hy=$(printf '%s' "$FILE" | sed -n 's#.*/sql/_13_issues/\([^/]*\)/cases/.*#\1#p')
   _cdir=$(dirname "$FILE")
-  if [ -n "$_hy" ] && ! git -C "$_cdir" ls-files --error-unmatch "$FILE" >/dev/null 2>&1; then
-    if [ "$_hy" != "$_curhy" ]; then
-      git -C "$_cdir" cat-file -e "origin/develop:./${FILE##*/}" 2>/dev/null || halfyear=false
-    else
-      _devtc=$(git -C "${FILE%/_13_issues/*}/_13_issues" ls-tree -r --full-tree --name-only "origin/develop:./" 2>/dev/null \
-        | awk -F/ -v n="${FILE##*/}" -v hy="$_hy" 'NF == 3 && $2 == "cases" && $3 == n && $1 != hy { print; exit }')
-    fi
+  if [ -n "$_hy" ] && ! git -C "$_cdir" ls-files --error-unmatch "$FILE" >/dev/null 2>&1 \
+     && ! git -C "$_cdir" cat-file -e "origin/develop:./${FILE##*/}" 2>/dev/null; then
+    # Without --full-tree, ls-tree run from a subdirectory lists only that subdirectory. Without -z,
+    # it quotes a name that is not ASCII.
+    _devtc=$(git -C "$_cdir" ls-tree -r -z --full-tree --name-only "origin/develop:../../" 2>/dev/null \
+      | tr '\0' '\n' | awk -F/ -v n="${FILE##*/}" 'NF == 3 && $2 == "cases" && $3 == n { print; exit }')
+    [ -n "$_devtc" ] || [ "$_hy" = "$_curhy" ] || halfyear=false
   fi
 fi
 

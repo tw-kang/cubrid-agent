@@ -242,6 +242,9 @@ good_body
 m '.lint.header_size = false'
 run "an old manifest's header_size:false does not block" ok "" "$BASE --body-file $GEN"
 m 'del(.lint.header_size)'
+m '.lint.placement = false'
+run "a TC the lint placed wrong blocks" deny "convention lint not satisfied" "$BASE --body-file $GEN"
+m '.lint.placement = true'
 
 # --- the artifact conditions still gate, and they report first ---------------------------------
 good_body
