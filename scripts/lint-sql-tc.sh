@@ -166,16 +166,23 @@ esac
 # _25_2h, the same ambiguity that once sent bug TCs to a release dir.
 # Only a NEW case file has to land in the current half-year: old dirs keep receiving edits to
 # existing TCs long after they stop receiving new cases, and flagging those would be noise.
-# A backport is not new either: the rulebook keeps the path the TC has on origin/develop.
+# A backport is not new either: the rulebook keeps the path the TC has on origin/develop. So a new
+# file named like an origin/develop TC at another _13_issues path is a misplaced backport, in any
+# half-year. The whole file name is the key, not the issue number, so a new split file
+# (cbrd_N_<keyword>.sql) still passes.
 halfyear=true
+_devtc=""
 _curhy="_$(date +%y)_$([ "$(date +%-m)" -le 6 ] && echo 1 || echo 2)h"
 if [ "$_tree" = issues ]; then
   _hy=$(printf '%s' "$FILE" | sed -n 's#.*/sql/_13_issues/\([^/]*\)/cases/.*#\1#p')
   _cdir=$(dirname "$FILE")
-  if [ -n "$_hy" ] && [ "$_hy" != "$_curhy" ] \
-     && ! git -C "$_cdir" ls-files --error-unmatch "$FILE" >/dev/null 2>&1 \
+  if [ -n "$_hy" ] && ! git -C "$_cdir" ls-files --error-unmatch "$FILE" >/dev/null 2>&1 \
      && ! git -C "$_cdir" cat-file -e "origin/develop:./${FILE##*/}" 2>/dev/null; then
-    halfyear=false
+    # Without --full-tree, ls-tree run from a subdirectory lists only that subdirectory. Without -z,
+    # it quotes a name that is not ASCII.
+    _devtc=$(git -C "$_cdir" ls-tree -r -z --full-tree --name-only "origin/develop:../../" 2>/dev/null \
+      | tr '\0' '\n' | awk -F/ -v n="${FILE##*/}" 'NF == 3 && $2 == "cases" && $3 == n { print; exit }')
+    [ -n "$_devtc" ] || [ "$_hy" = "$_curhy" ] || halfyear=false
   fi
 fi
 
@@ -187,6 +194,8 @@ elif [ "$_itype" = "Correct Error" ] && [ "$_tree" = release_per_issue ]; then
   placement=false; _pwhy=tree
 elif [ "$halfyear" = false ]; then
   placement=false; _pwhy=halfyear
+elif [ -n "$_devtc" ]; then
+  placement=false; _pwhy=backport
 else
   placement=true
 fi
@@ -215,6 +224,7 @@ probs=""
 [ "$_dkind" = connid ] && probs="$probs a statement starts with \`@\` and contains \`:\`, so CTP takes everything up to that colon as a connection id and deletes it — use the \`@<conn>:\` prefix form, or move the \`@\` off the line start — $_dwhere;"
 [ "$_pwhy" = tree ]     && probs="$probs wrong tree: a bug fix (Correct Error) belongs in sql/_13_issues/_{yy}_{1|2}h/cases/ regardless of its version fields, not in a release dir (create the half-year dir if it does not exist yet) — see create-sql's directory convention;"
 [ "$_pwhy" = halfyear ] && probs="$probs wrong half-year dir: a new case goes in $_curhy (the half-year you are writing it in), not $_hy — no date on the issue selects this dir; create $_curhy if it does not exist yet. A backport keeps the path its TC has on origin/develop, and origin/develop here has no such file — fetch origin develop if the develop TC is merged;"
+[ "$_pwhy" = backport ] && probs="$probs wrong dir for a backport: origin/develop holds a TC of this file name at sql/_13_issues/$_devtc, and a backport keeps that path — write it there, not in $_hy. A new case needs a file name that origin/develop does not hold under sql/_13_issues/;"
 [ "$placement" = null ]  && probs="$probs placement unverifiable: record select.issue_type in the manifest during Select, so the tree can be checked against the issue type;"
 _msg=""
 [ -z "$probs" ]  || _msg="[TC lint] $FILE convention violations:$probs (recorded in manifest.lint — the submit gate will block)"
