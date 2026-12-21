@@ -7,17 +7,6 @@ All notable changes to cubrid-agent are documented here. The format follows
 
 ## [Unreleased]
 
-## [1.2.1] - 2026-12-21
-
-- (patch) **The lint hook accepts a backported Correct Error TC at the path it has on
-  `origin/develop`.** The testcase repo's rulebook keeps that path when a TC is backported, so on
-  a release branch it can be an older half-year directory than the one you write in. A `.sql`
-  file under `sql/_13_issues/` that git does not track yet now passes the half-year check when
-  `origin/develop` of its clone holds the same path. A file at a path that `origin/develop` does
-  not hold still has to be in the current half-year. When `origin/develop` has no file of its
-  name either, the message for it now adds that a backport keeps its `origin/develop` path and to
-  fetch `origin develop` if the develop TC is merged.
-
 - (minor) **The lint hook fails a backport written in the current half-year when
   `origin/develop` holds its TC in another half-year.** A `cbrd_*.sql` file under
   `sql/_13_issues/<half-year>/cases/` that git does not track yet now fails the placement check
@@ -28,6 +17,17 @@ All notable changes to cubrid-agent are documented here. The format follows
   fails. The whole file name decides: a new split file such as `cbrd_xxxxx_<keyword>.sql` passes
   when `origin/develop` has no file of that name, and a file of that name outside
   `sql/_13_issues/` does not count. A file git already tracks passes as before.
+
+## [1.2.1] - 2026-12-21
+
+- (patch) **The lint hook accepts a backported Correct Error TC at the path it has on
+  `origin/develop`.** The testcase repo's rulebook keeps that path when a TC is backported, so on
+  a release branch it can be an older half-year directory than the one you write in. A `.sql`
+  file under `sql/_13_issues/` that git does not track yet now passes the half-year check when
+  `origin/develop` of its clone holds the same path. A file at a path that `origin/develop` does
+  not hold still has to be in the current half-year, and the message for it now adds that a
+  backport keeps its `origin/develop` path and to fetch `origin develop` if the develop TC is
+  merged.
 
 - (patch) **`scout.sh` names the path a backport keeps.** For a Correct Error issue whose TC is
   already on `origin/develop` of `$TC`, the scout prints that path with "a backport keeps this
