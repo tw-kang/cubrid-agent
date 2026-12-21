@@ -7,6 +7,8 @@ All notable changes to cubrid-agent are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-21
+
 - (patch) **The lint hook accepts a backported Correct Error TC at the path it has on
   `origin/develop`.** The testcase repo's rulebook keeps that path when a TC is backported, so on
   a release branch it can be an older half-year directory than the one you write in. A `.sql`

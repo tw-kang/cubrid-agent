@@ -4,6 +4,7 @@
 #
 # Dev-only, run by check-invariants.sh. Offline: every ticket is a temp file.
 set -u
+export LC_ALL=C
 
 SRC=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)/resolve-ticket.sh
 [ -f "$SRC" ] || { echo "test-resolve-ticket: script not found at $SRC" >&2; exit 1; }
@@ -214,6 +215,64 @@ ticket last-round-box <<'MD'
 MD
 run "$TICKET" s10; refused 1 "an unticked box in the last round refuses"
 says '9: - [ ] the new round'"'"'s box' "the refusal names the last round's box with its number"
+
+# The evidence an Answer cites. S2 04's 12-17 Answer draft cited `[G3]` lines that its script printed
+# only after an edit at 03:17Z; the .out it read was from 03:15Z.
+mkdir -p "$T/feat/issues" "$T/feat/tools" "$T/other/tools"
+printf 'echo evidence\n' > "$T/feat/tools/ev.sh"
+printf 'run at 2026-12-17T03:15:42Z\n\n[A1] checks\nlint exit 0\n\n== [B2] deploy ==\n7 same\n\n[E4b] x\n' \
+  > "$T/feat/tools/ev.out"
+touch -d '2026-12-17 12:15' "$T/feat/tools/ev.out"; touch -d '2026-12-17 12:17' "$T/feat/tools/ev.sh"
+
+# ticket_ev <name> <script as the Answer names it> <last line>: a ticket in $T/feat/issues/ whose
+# Answer starts with the legend line.
+ticket_ev() {
+  ticket "feat/issues/$1" <<MD
+**Status:** claimed (s12, 2026-12-17 12:00)
+
+## Answer
+
+근거: \`$2\`, 출력은 같은 디렉터리의 \`.out\`이다. 아래 \`[R1]\` 같은 이름은 그 출력의 절이다.
+
+- \`/code-review\` ran: Standards 0, Spec 0.
+- $3
+MD
+}
+
+ticket_ev stale-out 'tools/ev.sh' 'lint passes (`[A1]`), deploy is the same (`[B2]`).'
+run "$TICKET" s12; refused 1 "an .out older than its script refuses"
+says 'ev.out is older than ev.sh' "the refusal names the stale .out and its script"
+
+ticket_ev stale-bare-name 'ev.sh' 'lint passes (`[A1]`).'
+run "$TICKET" s12; refused 1 "a script named without tools/ is looked up in tools/"
+
+printf 'echo other\n' > "$T/other/tools/o.sh"; printf '[A1] x\n' > "$T/other/tools/o.out"
+touch -d '2026-12-17 12:15' "$T/other/tools/o.out"; touch -d '2026-12-17 12:17' "$T/other/tools/o.sh"
+ticket_ev other-feature '.scratch/other/tools/o.sh' 'see `[A1]`.'
+run "$TICKET" s12; refused 1 "a stale .out of another feature's tools/ refuses"
+says 'o.out is older than o.sh' "the refusal names the other feature's .out"
+
+touch -d '2026-12-17 12:18' "$T/feat/tools/ev.out"
+ticket_ev fresh-out '.scratch/feat/tools/ev.sh' 'lint passes (`[A1]`), deploy is the same (`[B2]`).'
+timed "$TICKET" s12
+resolved '**Status:** resolved (s12, @)' "a fresh .out with every cited section closes; the legend's [R1] is not checked"
+
+ticket_ev unknown-section 'tools/ev.sh' 'lint passes (`[A1]`), and the approval is old (`[G3]`).'
+run "$TICKET" s12; refused 1 "a cited section that the .out lacks refuses"
+says '8: cites [G3], which is no section of ev.out' "the refusal names the line and the missing section"
+
+ticket_ev second-naming-line 'tools/ev.sh' 'deploy is the same `[Z9]` (`tools/ev.sh`).'
+run "$TICKET" s12; refused 1 "only the first line that names the script is the legend"
+says '8: cites [Z9]' "a later line that names the script has its names checked"
+
+ticket_ev name-forms 'tools/ev.sh' '`[E4b]` holds; `[Unreleased]` and `[CUBRIDQA-1663]` are no names, nor is [P4] without backticks.'
+timed "$TICKET" s12
+resolved '**Status:** resolved (s12, @)' "a section name may end in letters after a digit; other bracketed words are not names"
+
+printf 'echo inline\n' > "$T/feat/tools/inline.sh"
+ticket_ev no-out 'tools/inline.sh' 'the output is quoted here (`[Z9]`).'
+timed "$TICKET" s12
+resolved '**Status:** resolved (s12, @)' "a script with no .out leaves the names to the Answer's own quotes"
 
 # The 1-03 Answer draft on 11-11 had the review only as a heading, before the review ran; S3 04's Answer
 # had the heading "### \`/code-review\`와 순서".
