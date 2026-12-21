@@ -7,6 +7,8 @@ All notable changes to cubrid-agent are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-21
+
 - (minor) **The lint hook fails a backport written in the current half-year when
   `origin/develop` holds its TC in another half-year.** A `cbrd_*.sql` file under
   `sql/_13_issues/<half-year>/cases/` that git does not track yet now fails the placement check
