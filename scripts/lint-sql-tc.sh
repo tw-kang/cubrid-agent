@@ -169,7 +169,7 @@ esac
 # An existing TC is a file at its path on origin/develop or on an origin/release/* branch, because a
 # release branch holds _13_issues TCs that develop never got. Git tracking the file does not make it
 # existing: a misplaced case passed once it was `git add`ed. A clone without origin/develop cannot
-# tell an existing TC from a new one, so there a tracked file is still left alone.
+# tell an existing TC from a new one, so there a tracked file is left alone.
 # A backport is not new either: the rulebook keeps the path the TC has on origin/develop. So a new
 # file named like an origin/develop TC at another _13_issues path is a misplaced backport, in any
 # half-year. The whole file name is the key, not the issue number, so a new split file
@@ -186,7 +186,7 @@ if [ "$_tree" = issues ]; then
     git -C "$_cdir" cat-file -e "$_ref:./${FILE##*/}" 2>/dev/null && { _held=true; break; }
   done
   if [ -n "$_hy" ] && [ "$_held" = false ] \
-     && { git -C "$_cdir" rev-parse -q --verify refs/remotes/origin/develop >/dev/null \
+     && { git -C "$_cdir" rev-parse -q --verify refs/remotes/origin/develop >/dev/null 2>&1 \
           || ! git -C "$_cdir" ls-files --error-unmatch "$FILE" >/dev/null 2>&1; }; then
     # Without --full-tree, ls-tree run from a subdirectory lists only that subdirectory. Without -z,
     # it quotes a name that is not ASCII.
@@ -233,7 +233,7 @@ probs=""
 [ "$_dkind" = params ] && probs="$probs a line starts with \`\$\`, which CTP parses as a bind-parameter list, and its \$type/\$value parts do not pair up — the parse throws and every statement after it is dropped — $_dwhere;"
 [ "$_dkind" = connid ] && probs="$probs a statement starts with \`@\` and contains \`:\`, so CTP takes everything up to that colon as a connection id and deletes it — use the \`@<conn>:\` prefix form, or move the \`@\` off the line start — $_dwhere;"
 [ "$_pwhy" = tree ]     && probs="$probs wrong tree: a bug fix (Correct Error) belongs in sql/_13_issues/_{yy}_{1|2}h/cases/ regardless of its version fields, not in a release dir (create the half-year dir if it does not exist yet) — see create-sql's directory convention;"
-[ "$_pwhy" = halfyear ] && probs="$probs wrong half-year dir: a new case goes in $_curhy (the half-year you are writing it in), not $_hy — no date on the issue selects this dir; create $_curhy if it does not exist yet. A backport keeps the path its TC has on origin/develop, and origin/develop here has no such file — fetch origin develop if the develop TC is merged;"
+[ "$_pwhy" = halfyear ] && probs="$probs wrong half-year dir: a new case goes in $_curhy (the half-year you are writing it in), not $_hy — no date on the issue selects this dir; create $_curhy if it does not exist yet. A backport keeps the path its TC has on origin/develop, and neither origin/develop nor an origin/release/* branch here holds this path — fetch origin if that TC is merged;"
 [ "$_pwhy" = backport ] && probs="$probs wrong dir for a backport: origin/develop holds a TC of this file name at sql/_13_issues/$_devtc, and a backport keeps that path — write it there, not in $_hy. A new case needs a file name that origin/develop does not hold under sql/_13_issues/;"
 [ "$placement" = null ]  && probs="$probs placement unverifiable: record select.issue_type in the manifest during Select, so the tree can be checked against the issue type;"
 _msg=""

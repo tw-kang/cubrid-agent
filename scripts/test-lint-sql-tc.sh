@@ -8,6 +8,7 @@
 # files, not like the checks — a header check once matched a shape the corpus never uses, and every
 # correctly authored testcase failed it.
 set -u
+export LC_ALL=C
 
 HOOK=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)/lint-sql-tc.sh
 [ -f "$HOOK" ] || { echo "test-lint-sql-tc: hook not found at $HOOK" >&2; exit 1; }
@@ -314,23 +315,22 @@ printf 'SELECT 0;\n' > "$ISSUES/_20_2h/cases/cbrd_99999_tnew.sql"
 printf 'SELECT 0;\n' > "$ISSUES/$HALF/cases/cbrd_99999_tjoin.sql"
 git -C "$G" add "sql/_13_issues/$HALF/cases/cbrd_99999_old.sql" "sql/_13_issues/_20_2h/cases/cbrd_99999_tnew.sql" \
   "sql/_13_issues/$HALF/cases/cbrd_99999_tjoin.sql"
-# A release branch holds TCs that develop never got, so its paths count as existing too. Built in a
-# throwaway index so the work tree and the real index stay as they are.
+# Paths only a release branch holds, built in a throwaway index so the work tree and the real index
+# stay as they are.
 _relblob=$(printf 'SELECT 0;\n' | git -C "$G" hash-object -w --stdin)
 GIT_INDEX_FILE="$T/relidx" git -C "$G" read-tree HEAD
-for p in cbrd_99999_r.sql cbrd_99999_rt.sql; do
+for p in cbrd_99999_relonly.sql cbrd_99999_trelonly.sql; do
   GIT_INDEX_FILE="$T/relidx" git -C "$G" update-index --add --cacheinfo "100644,$_relblob,sql/_13_issues/_20_2h/cases/$p"
 done
 git -C "$G" update-ref refs/remotes/origin/release/11.4 \
   "$(git -C "$G" -c user.email=t@t -c user.name=t commit-tree "$(GIT_INDEX_FILE="$T/relidx" git -C "$G" write-tree)" -p HEAD -m release)"
-printf 'SELECT 0;\n' > "$ISSUES/_20_2h/cases/cbrd_99999_rt.sql"
-git -C "$G" add "sql/_13_issues/_20_2h/cases/cbrd_99999_rt.sql"
-# A clone that has no origin/develop.
-N="$T/tcn"
-mkdir -p "$N/sql/_13_issues/_20_2h/cases"
-git init -q "$N"
-printf 'SELECT 0;\n' > "$N/sql/_13_issues/_20_2h/cases/cbrd_99999_nt.sql"
-git -C "$N" add -A
+printf 'SELECT 0;\n' > "$ISSUES/_20_2h/cases/cbrd_99999_trelonly.sql"
+git -C "$G" add "sql/_13_issues/_20_2h/cases/cbrd_99999_trelonly.sql"
+NODEV="$T/tcnodev"
+mkdir -p "$NODEV/sql/_13_issues/_20_2h/cases"
+git init -q "$NODEV"
+printf 'SELECT 0;\n' > "$NODEV/sql/_13_issues/_20_2h/cases/cbrd_99999_tnodev.sql"
+git -C "$NODEV" add -A
 
 # Writes a Correct Error TC at the given path and lints it.
 tc_at() {
@@ -346,7 +346,7 @@ never_says "  ... and is no half-year violation"  "wrong half-year dir"
 tc_at "$ISSUES/_20_2h/cases/cbrd_99999_new.sql"
 expect "a new case in an old half-year that origin/develop does not hold" placement false
 says   "  ... names the half-year rule" "wrong half-year dir"
-says   "  ... and says how a backport is told apart" "A backport keeps the path its TC has on origin/develop, and origin/develop here has no such file — fetch origin develop if the develop TC is merged"
+says   "  ... and says how a backport is told apart" "A backport keeps the path its TC has on origin/develop, and neither origin/develop nor an origin/release/* branch here holds this path — fetch origin if that TC is merged"
 
 tc_at "$ISSUES/_20_2h/cases/cbrd_99999.sql"
 expect "a backport in another old half-year than its origin/develop one" placement false
@@ -384,19 +384,22 @@ expect "an edit to a tracked case at its origin/develop path in an old half-year
 tc_at "$ISSUES/$HALF/cases/cbrd_99999_tjoin.sql"
 expect "a new case git tracks in this half-year whose file name origin/develop does not hold" placement true
 
-tc_at "$ISSUES/_20_2h/cases/cbrd_99999_r.sql"
+tc_at "$ISSUES/_20_2h/cases/cbrd_99999_relonly.sql"
 expect     "an edit git does not track yet to a case only origin/release/* holds, at its path in an old half-year" placement true
 never_says "  ... and is no half-year violation" "wrong half-year dir"
 
-tc_at "$ISSUES/_20_2h/cases/cbrd_99999_rt.sql"
+tc_at "$ISSUES/_20_2h/cases/cbrd_99999_trelonly.sql"
 expect "an edit to a tracked case only origin/release/* holds, at its path in an old half-year" placement true
 
-tc_at "$N/sql/_13_issues/_20_2h/cases/cbrd_99999_nt.sql"
+tc_at "$NODEV/sql/_13_issues/_20_2h/cases/cbrd_99999_tnodev.sql"
 expect "a tracked case in an old half-year of a clone without origin/develop" placement true
 
-tc_at "$N/sql/_13_issues/_20_2h/cases/cbrd_99999_nu.sql"
+tc_at "$NODEV/sql/_13_issues/_20_2h/cases/cbrd_99999_nodev.sql"
 expect "a case git does not track in an old half-year of a clone without origin/develop" placement false
 says   "  ... names the half-year rule" "wrong half-year dir"
+
+tc_at "$BUG_DIR/cbrd_99999.sql"
+never_says "a case outside any git clone prints no git error" "fatal:"
 
 # ── the session mark ─────────────────────────────────────────────────────────────────────────────
 # gate-stop.sh reads $HOME state, so it needs to know whether THIS session touched a testcase. This
