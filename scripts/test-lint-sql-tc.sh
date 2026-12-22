@@ -316,10 +316,11 @@ printf 'SELECT 0;\n' > "$ISSUES/$HALF/cases/cbrd_99999_tjoin.sql"
 git -C "$G" add "sql/_13_issues/$HALF/cases/cbrd_99999_old.sql" "sql/_13_issues/_20_2h/cases/cbrd_99999_tnew.sql" \
   "sql/_13_issues/$HALF/cases/cbrd_99999_tjoin.sql"
 # Paths only a release branch holds, built in a throwaway index so the work tree and the real index
-# stay as they are.
+# stay as they are. One of them, cbrd_99999_old.sql, is a name origin/develop holds in another
+# half-year: release/10.1 of cubrid-testcases holds four such paths.
 _relblob=$(printf 'SELECT 0;\n' | git -C "$G" hash-object -w --stdin)
 GIT_INDEX_FILE="$T/relidx" git -C "$G" read-tree HEAD
-for p in cbrd_99999_relonly.sql cbrd_99999_trelonly.sql; do
+for p in cbrd_99999_relonly.sql cbrd_99999_trelonly.sql cbrd_99999_old.sql; do
   GIT_INDEX_FILE="$T/relidx" git -C "$G" update-index --add --cacheinfo "100644,$_relblob,sql/_13_issues/_20_2h/cases/$p"
 done
 git -C "$G" update-ref refs/remotes/origin/release/11.4 \
@@ -416,6 +417,10 @@ never_says "  ... and is no half-year violation" "wrong half-year dir"
 
 tc_at "$ISSUES/_20_2h/cases/cbrd_99999_trelonly.sql"
 expect "an edit to a tracked case only origin/release/* holds, at its path in an old half-year" placement true
+
+tc_at "$ISSUES/_20_2h/cases/cbrd_99999_old.sql"
+expect     "a case at its origin/release/* path while origin/develop holds its name in another half-year" placement true
+never_says "  ... and is no misplaced backport" "wrong dir for a backport"
 
 tc_at "$NODEV/sql/_13_issues/_20_2h/cases/cbrd_99999_tnodev.sql"
 expect "a tracked case in an old half-year of a clone without origin/develop" placement true
