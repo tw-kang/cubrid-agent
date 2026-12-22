@@ -301,13 +301,15 @@ G="$T/tcg"; OLD=_20_1h
 ISSUES="$G/sql/_13_issues"
 mkdir -p "$ISSUES/$OLD/cases" "$ISSUES/_20_2h/cases" "$ISSUES/$HALF/cases" "$G/sql/_36_guava/cbrd_99999/cases"
 git init -q "$G"
+git -C "$G" config user.email t@t
+git -C "$G" config user.name t
 for f in "$ISSUES/$OLD/cases/cbrd_99999.sql" "$ISSUES/$HALF/cases/cbrd_99999_same.sql" \
          "$G/sql/_36_guava/cbrd_99999/cases/cbrd_99999_rel.sql" "$ISSUES/$OLD/cases/cbrd_99999_old.sql" \
          "$ISSUES/$OLD/cases/cbrd_99999_é.sql"; do
   printf 'SELECT 0;\n' > "$f"
 done
 git -C "$G" add -A
-git -C "$G" -c user.email=t@t -c user.name=t commit -q -m develop
+git -C "$G" commit -q -m develop
 git -C "$G" update-ref refs/remotes/origin/develop HEAD
 git -C "$G" rm -q --cached "sql/_13_issues/$OLD/cases/cbrd_99999.sql" "sql/_13_issues/$HALF/cases/cbrd_99999_same.sql"
 printf 'SELECT 0;\n' > "$ISSUES/$HALF/cases/cbrd_99999_old.sql"
@@ -315,44 +317,49 @@ printf 'SELECT 0;\n' > "$ISSUES/_20_2h/cases/cbrd_99999_tnew.sql"
 printf 'SELECT 0;\n' > "$ISSUES/$HALF/cases/cbrd_99999_tjoin.sql"
 git -C "$G" add "sql/_13_issues/$HALF/cases/cbrd_99999_old.sql" "sql/_13_issues/_20_2h/cases/cbrd_99999_tnew.sql" \
   "sql/_13_issues/$HALF/cases/cbrd_99999_tjoin.sql"
-# Paths only a release branch holds, built in a throwaway index so the work tree and the real index
-# stay as they are. One of them, cbrd_99999_old.sql, is a name origin/develop holds in another
-# half-year: release/10.1 of cubrid-testcases holds four such paths.
+# Points a ref at a child of HEAD whose tree is HEAD's after the given update-index arguments. A
+# throwaway index keeps the work tree and the real index as they are.
+ref_after() {
+  _ref=$1; shift
+  GIT_INDEX_FILE="$T/refidx" git -C "$G" read-tree HEAD
+  GIT_INDEX_FILE="$T/refidx" git -C "$G" update-index "$@"
+  git -C "$G" update-ref "$_ref" "$(git -C "$G" commit-tree "$(GIT_INDEX_FILE="$T/refidx" git -C "$G" write-tree)" -p HEAD -m release)"
+}
+# Paths only a release branch holds. One of them, cbrd_99999_old.sql, is a name origin/develop holds in
+# another half-year: release/10.1 of cubrid-testcases holds four such paths.
 _relblob=$(printf 'SELECT 0;\n' | git -C "$G" hash-object -w --stdin)
-GIT_INDEX_FILE="$T/relidx" git -C "$G" read-tree HEAD
-for p in cbrd_99999_relonly.sql cbrd_99999_trelonly.sql cbrd_99999_old.sql; do
-  GIT_INDEX_FILE="$T/relidx" git -C "$G" update-index --add --cacheinfo "100644,$_relblob,sql/_13_issues/_20_2h/cases/$p"
-done
-git -C "$G" update-ref refs/remotes/origin/release/11.4 \
-  "$(git -C "$G" -c user.email=t@t -c user.name=t commit-tree "$(GIT_INDEX_FILE="$T/relidx" git -C "$G" write-tree)" -p HEAD -m release)"
+ref_after refs/remotes/origin/release/11.4 --add \
+  --cacheinfo "100644,$_relblob,sql/_13_issues/_20_2h/cases/cbrd_99999_relonly.sql" \
+  --cacheinfo "100644,$_relblob,sql/_13_issues/_20_2h/cases/cbrd_99999_trelonly.sql" \
+  --cacheinfo "100644,$_relblob,sql/_13_issues/_20_2h/cases/cbrd_99999_old.sql"
 printf 'SELECT 0;\n' > "$ISSUES/_20_2h/cases/cbrd_99999_trelonly.sql"
 git -C "$G" add "sql/_13_issues/_20_2h/cases/cbrd_99999_trelonly.sql"
-# Cases committed on the work branch, dated in 2020's second half or today. Each commit names only its
-# paths, so what else is staged stays out of it. The first commit is also in the history of
-# origin/release/11.3, which has removed its case since.
-commit_at() {  # commit_at <author date|now> <path under $G>...
+# Cases committed on the work branch, dated in 2020 or today. Each commit names only its paths, so what
+# else is staged stays out of it. The first commit is also in the history of origin/release/11.3,
+# which has removed its case since. log.follow is a user setting that would date a moved case by the
+# path it came from.
+git -C "$G" config log.follow true
+commit_at() {
   _when=$1; shift
   for p in "$@"; do printf 'SELECT 0;\n' > "$G/$p"; done
   git -C "$G" add -- "$@"
-  if [ "$_when" = now ]; then git -C "$G" -c user.email=t@t -c user.name=t commit -q -m work -- "$@"
-  else GIT_AUTHOR_DATE=$_when git -C "$G" -c user.email=t@t -c user.name=t commit -q -m work -- "$@"; fi
+  if [ "$_when" = now ]; then git -C "$G" commit -q -m work -- "$@"
+  else GIT_AUTHOR_DATE=$_when git -C "$G" commit -q -m work -- "$@"; fi
 }
-commit_at 2020-12-15T10:00:00 "sql/_13_issues/_20_2h/cases/cbrd_99999_cbase.sql"
-GIT_INDEX_FILE="$T/baseidx" git -C "$G" read-tree HEAD
-GIT_INDEX_FILE="$T/baseidx" git -C "$G" update-index --force-remove "sql/_13_issues/_20_2h/cases/cbrd_99999_cbase.sql"
-git -C "$G" update-ref refs/remotes/origin/release/11.3 \
-  "$(git -C "$G" -c user.email=t@t -c user.name=t commit-tree "$(GIT_INDEX_FILE="$T/baseidx" git -C "$G" write-tree)" -p HEAD -m release)"
-commit_at 2020-12-15T10:00:00 "sql/_13_issues/_20_2h/cases/cbrd_99999_c20.sql" "sql/_13_issues/$OLD/cases/cbrd_99999_c20w.sql" \
-  "sql/_13_issues/_20_2h/cases/cbrd_99999_c20u.sql" "sql/_13_issues/_20_2h/cases/cbrd_99999_c20d.sql" \
-  "sql/_13_issues/$OLD/cases/cbrd_99999_c20m.sql"
-commit_at now "sql/_13_issues/_20_2h/cases/cbrd_99999_cnow.sql"
-git -C "$G" rm -q --cached "sql/_13_issues/_20_2h/cases/cbrd_99999_c20u.sql"
-git -C "$G" rm -q "sql/_13_issues/_20_2h/cases/cbrd_99999_c20d.sql"
-git -C "$G" -c user.email=t@t -c user.name=t commit -q -m work -- "sql/_13_issues/_20_2h/cases/cbrd_99999_c20d.sql"
-commit_at now "sql/_13_issues/_20_2h/cases/cbrd_99999_c20d.sql"
-git -C "$G" mv "sql/_13_issues/$OLD/cases/cbrd_99999_c20m.sql" "sql/_13_issues/_20_2h/cases/cbrd_99999_c20m.sql"
-GIT_AUTHOR_DATE=2020-12-20T10:00:00 git -C "$G" -c user.email=t@t -c user.name=t commit -q -m work -- \
-  "sql/_13_issues/$OLD/cases/cbrd_99999_c20m.sql" "sql/_13_issues/_20_2h/cases/cbrd_99999_c20m.sql"
+commit_at 2020-12-15T10:00:00 "sql/_13_issues/_20_2h/cases/cbrd_99999_c20_baseref.sql"
+ref_after refs/remotes/origin/release/11.3 --force-remove "sql/_13_issues/_20_2h/cases/cbrd_99999_c20_baseref.sql"
+commit_at 2020-12-15T10:00:00 "sql/_13_issues/_20_2h/cases/cbrd_99999_c20.sql" "sql/_13_issues/$OLD/cases/cbrd_99999_c20_wrongdir.sql" \
+  "sql/_13_issues/_20_2h/cases/cbrd_99999_c20_untracked.sql" "sql/_13_issues/_20_2h/cases/cbrd_99999_c20_readded.sql"
+commit_at 2020-07-01T00:30:00+1400 "sql/_13_issues/_20_2h/cases/cbrd_99999_c20_tz.sql"
+commit_at 2020-06-20T10:00:00 "sql/_13_issues/$OLD/cases/cbrd_99999_c20_moved.sql"
+commit_at now "sql/_13_issues/_20_2h/cases/cbrd_99999_today.sql"
+git -C "$G" rm -q --cached "sql/_13_issues/_20_2h/cases/cbrd_99999_c20_untracked.sql"
+git -C "$G" rm -q "sql/_13_issues/_20_2h/cases/cbrd_99999_c20_readded.sql"
+git -C "$G" commit -q -m work -- "sql/_13_issues/_20_2h/cases/cbrd_99999_c20_readded.sql"
+commit_at now "sql/_13_issues/_20_2h/cases/cbrd_99999_c20_readded.sql"
+git -C "$G" mv "sql/_13_issues/$OLD/cases/cbrd_99999_c20_moved.sql" "sql/_13_issues/_20_2h/cases/cbrd_99999_c20_moved.sql"
+GIT_AUTHOR_DATE=2020-07-05T10:00:00 git -C "$G" commit -q -m work -- \
+  "sql/_13_issues/$OLD/cases/cbrd_99999_c20_moved.sql" "sql/_13_issues/_20_2h/cases/cbrd_99999_c20_moved.sql"
 NODEV="$T/tcnodev"
 mkdir -p "$NODEV/sql/_13_issues/_20_2h/cases"
 git init -q "$NODEV"
@@ -437,25 +444,38 @@ tc_at "$ISSUES/_20_2h/cases/cbrd_99999_c20.sql"
 expect     "an edit to a case first committed in 2020's second half, in _20_2h" placement true
 never_says "  ... and is no half-year violation" "wrong half-year dir"
 
-tc_at "$ISSUES/$OLD/cases/cbrd_99999_c20w.sql"
+tc_at "$ISSUES/$OLD/cases/cbrd_99999_c20_wrongdir.sql"
 expect "a case first committed in 2020's second half, in $OLD" placement false
 says   "  ... names the half-year of that commit" "a new case goes in _20_2h"
 
-tc_at "$ISSUES/_20_2h/cases/cbrd_99999_cnow.sql"
+tc_at "$ISSUES/_20_2h/cases/cbrd_99999_today.sql"
 expect "a case first committed today, in an old half-year" placement false
 says   "  ... names this half-year" "a new case goes in $HALF"
 
-tc_at "$ISSUES/_20_2h/cases/cbrd_99999_c20u.sql"
+tc_at "$ISSUES/_20_2h/cases/cbrd_99999_c20_untracked.sql"
 expect "a case committed in 2020 that git no longer tracks, in _20_2h" placement false
 
-tc_at "$ISSUES/_20_2h/cases/cbrd_99999_c20d.sql"
+tc_at "$ISSUES/_20_2h/cases/cbrd_99999_c20_readded.sql"
 expect "a case first committed in 2020, removed and committed again today, in _20_2h" placement true
 
-tc_at "$ISSUES/_20_2h/cases/cbrd_99999_c20m.sql"
-expect "a case moved into _20_2h by a commit of 2020's second half" placement true
+tc_at "$ISSUES/_20_2h/cases/cbrd_99999_c20_moved.sql"
+expect "a case first committed in $OLD and moved into _20_2h in July 2020, under log.follow" placement true
 
-tc_at "$ISSUES/_20_2h/cases/cbrd_99999_cbase.sql"
-expect "a case whose 2020 commit origin/release/* also has, in _20_2h" placement false
+tc_at "$ISSUES/_20_2h/cases/cbrd_99999_c20_tz.sql"
+expect "a case committed on 1 July 2020 by its author's clock, 30 June in UTC, in _20_2h" placement true
+
+tc_at "$ISSUES/_20_2h/cases/cbrd_99999_c20_baseref.sql"
+expect "a case whose 2020 commit origin/release/* also has and has removed since, in _20_2h" placement true
+
+tc_at "$ISSUES/$HALF/cases/cbrd_99999_relonly.sql"
+expect     "a case in this half-year whose name only origin/release/* holds, at another path" placement true
+never_says "  ... and is no misplaced backport" "wrong dir for a backport"
+
+# Not fixed yet: the manifest is per issue, so the case file written last sets lint.*.
+tc_at "$ISSUES/$HALF/cases/cbrd_99999.sql"
+{ good_header CBRD-99999; body; } > "$ISSUES/$HALF/cases/cbrd_99999_join.sql"
+lint "$ISSUES/$HALF/cases/cbrd_99999_join.sql"
+expect "a misplaced case file, then a well-placed one of the same issue" placement true
 
 # ── the session mark ─────────────────────────────────────────────────────────────────────────────
 # gate-stop.sh reads $HOME state, so it needs to know whether THIS session touched a testcase. This

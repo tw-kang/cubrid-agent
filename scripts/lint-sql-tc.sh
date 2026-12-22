@@ -194,12 +194,12 @@ if [ "$_tree" = issues ]; then
     # it quotes a name that is not ASCII.
     _devtc=$(git -C "$_cdir" ls-tree -r -z --full-tree --name-only "origin/develop:../../" 2>/dev/null \
       | tr '\0' '\n' | awk -F/ -v n="${FILE##*/}" 'NF == 3 && $2 == "cases" && $3 == n { print; exit }')
-    # A committed case was written when its first commit on this branch was authored, so an edit after
-    # the half-year turns, while its PR is still open, does not ask to move it. Only a commit dates a
-    # case: a case that is only `git add`ed is written today. A commit the base refs have is not this
-    # branch's, and leaving their history out keeps the walk short.
+    # A case git tracks was written when the first commit in HEAD's history that added its path was
+    # authored, so an edit after the half-year turns, while its PR is still open, does not ask to move
+    # it. A case no commit has added yet is written today. The month is the author's own (format:, not
+    # format-local:), and log.follow would date a moved case by the path it came from.
     if [ "$_tracked" = true ]; then
-      _ym=$(git -C "$_cdir" log --diff-filter=A --format=%ad --date=format-local:'%y %m' HEAD --not $_bases \
+      _ym=$(git -C "$_cdir" -c log.follow=false log --diff-filter=A --format=%ad --date=format:'%y %m' HEAD \
         -- "./${FILE##*/}" 2>/dev/null | tail -1)
       [ -z "$_ym" ] || _wrhy="_${_ym% *}_$([ "${_ym#* }" -le 6 ] && echo 1 || echo 2)h"
     fi

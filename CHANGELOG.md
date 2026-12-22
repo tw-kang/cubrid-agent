@@ -8,18 +8,18 @@ All notable changes to cubrid-agent are documented here. The format follows
 ## [Unreleased]
 
 - (minor) **The lint hook checks the half-year and backport path of a TC file git already
-  tracks.** For a `cbrd_*.sql` file under `sql/_13_issues/<half-year>/cases/`, these checks now
-  skip a file only when `origin/develop` or an `origin/release/*` branch of its clone holds a file
-  at the same path. Before, they skipped every file git tracks, so a misplaced TC passed once it
-  was `git add`ed and written again. Now the placement check fails and the submit gate blocks it.
-  A path that only an `origin/release/*` branch holds passes whether git tracks the file or not,
-  because release branches hold `sql/_13_issues/` TCs that `origin/develop` does not have. A
-  clone without `origin/develop` still skips a file git tracks. A committed file has to be in the
-  half-year of the author date of the first commit on its branch that added it, so an edit after
-  the half-year turns does not ask to move it. A commit that `origin/develop` or an
-  `origin/release/*` branch has is not on its branch. A file not committed yet has to be in the
-  current half-year, as before. The half-year message names that half-year, and it now says to fetch `origin`, not only
-  `origin develop`, when that TC is merged.
+  tracks.** For a `cbrd_*.sql` file under `sql/_13_issues/<half-year>/cases/`, these checks skip
+  only a file that `origin/develop` or an `origin/release/*` branch of its clone holds at the same
+  path. Before, they skipped every file git tracks, so a misplaced TC passed once it was `git add`ed
+  and written again. Now the placement check fails and the submit gate blocks it. A path that only
+  an `origin/release/*` branch holds passes whether git tracks the file or not, because release
+  branches hold `sql/_13_issues/` TCs that `origin/develop` does not have. A clone without
+  `origin/develop` still skips a file git tracks. A file has to be in the half-year it was written
+  in. For a file git tracks, that is the half-year of the author date of the first commit that
+  added its path, so an edit after the half-year turns does not ask to move it. A file that no
+  commit has added yet has to be in the current half-year, as before. The half-year message names
+  the half-year it expects. To find a backport's path, it now says to fetch `origin`, not only
+  `origin develop`.
 
 ## [1.3.0] - 2026-12-21
 
