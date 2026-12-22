@@ -7,6 +7,15 @@ All notable changes to cubrid-agent are documented here. The format follows
 
 ## [Unreleased]
 
+- (minor) **The lint hook checks the half-year and backport path of a TC file git already
+  tracks.** For a `cbrd_*.sql` file under `sql/_13_issues/<half-year>/cases/`, these checks now
+  skip a file only when `origin/develop` or an `origin/release/*` branch of its clone holds a file
+  at the same path. Before, they skipped every file git tracks, so a misplaced TC passed once it
+  was `git add`ed and written again. Now the placement check fails and the submit gate blocks it.
+  A path that only an `origin/release/*` branch holds passes whether git tracks the file or not,
+  because release branches hold `sql/_13_issues/` TCs that `origin/develop` does not have. A
+  clone without `origin/develop` still skips a file git tracks.
+
 ## [1.3.0] - 2026-12-21
 
 - (minor) **The lint hook fails a backport written in the current half-year when

@@ -166,6 +166,10 @@ esac
 # _25_2h, the same ambiguity that once sent bug TCs to a release dir.
 # Only a NEW case file has to land in the current half-year: old dirs keep receiving edits to
 # existing TCs long after they stop receiving new cases, and flagging those would be noise.
+# An existing TC is a file at its path on origin/develop or on an origin/release/* branch, because a
+# release branch holds _13_issues TCs that develop never got. Git tracking the file does not make it
+# existing: a misplaced case passed once it was `git add`ed. A clone without origin/develop cannot
+# tell an existing TC from a new one, so there a tracked file is still left alone.
 # A backport is not new either: the rulebook keeps the path the TC has on origin/develop. So a new
 # file named like an origin/develop TC at another _13_issues path is a misplaced backport, in any
 # half-year. The whole file name is the key, not the issue number, so a new split file
@@ -176,8 +180,14 @@ _curhy="_$(date +%y)_$([ "$(date +%-m)" -le 6 ] && echo 1 || echo 2)h"
 if [ "$_tree" = issues ]; then
   _hy=$(printf '%s' "$FILE" | sed -n 's#.*/sql/_13_issues/\([^/]*\)/cases/.*#\1#p')
   _cdir=$(dirname "$FILE")
-  if [ -n "$_hy" ] && ! git -C "$_cdir" ls-files --error-unmatch "$FILE" >/dev/null 2>&1 \
-     && ! git -C "$_cdir" cat-file -e "origin/develop:./${FILE##*/}" 2>/dev/null; then
+  _held=false
+  for _ref in refs/remotes/origin/develop \
+      $(git -C "$_cdir" for-each-ref --format='%(refname)' refs/remotes/origin/release 2>/dev/null); do
+    git -C "$_cdir" cat-file -e "$_ref:./${FILE##*/}" 2>/dev/null && { _held=true; break; }
+  done
+  if [ -n "$_hy" ] && [ "$_held" = false ] \
+     && { git -C "$_cdir" rev-parse -q --verify refs/remotes/origin/develop >/dev/null \
+          || ! git -C "$_cdir" ls-files --error-unmatch "$FILE" >/dev/null 2>&1; }; then
     # Without --full-tree, ls-tree run from a subdirectory lists only that subdirectory. Without -z,
     # it quotes a name that is not ASCII.
     _devtc=$(git -C "$_cdir" ls-tree -r -z --full-tree --name-only "origin/develop:../../" 2>/dev/null \

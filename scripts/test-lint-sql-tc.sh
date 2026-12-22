@@ -310,7 +310,27 @@ git -C "$G" -c user.email=t@t -c user.name=t commit -q -m develop
 git -C "$G" update-ref refs/remotes/origin/develop HEAD
 git -C "$G" rm -q --cached "sql/_13_issues/$OLD/cases/cbrd_99999.sql" "sql/_13_issues/$HALF/cases/cbrd_99999_same.sql"
 printf 'SELECT 0;\n' > "$ISSUES/$HALF/cases/cbrd_99999_old.sql"
-git -C "$G" add "sql/_13_issues/$HALF/cases/cbrd_99999_old.sql"
+printf 'SELECT 0;\n' > "$ISSUES/_20_2h/cases/cbrd_99999_tnew.sql"
+printf 'SELECT 0;\n' > "$ISSUES/$HALF/cases/cbrd_99999_tjoin.sql"
+git -C "$G" add "sql/_13_issues/$HALF/cases/cbrd_99999_old.sql" "sql/_13_issues/_20_2h/cases/cbrd_99999_tnew.sql" \
+  "sql/_13_issues/$HALF/cases/cbrd_99999_tjoin.sql"
+# A release branch holds TCs that develop never got, so its paths count as existing too. Built in a
+# throwaway index so the work tree and the real index stay as they are.
+_relblob=$(printf 'SELECT 0;\n' | git -C "$G" hash-object -w --stdin)
+GIT_INDEX_FILE="$T/relidx" git -C "$G" read-tree HEAD
+for p in cbrd_99999_r.sql cbrd_99999_rt.sql; do
+  GIT_INDEX_FILE="$T/relidx" git -C "$G" update-index --add --cacheinfo "100644,$_relblob,sql/_13_issues/_20_2h/cases/$p"
+done
+git -C "$G" update-ref refs/remotes/origin/release/11.4 \
+  "$(git -C "$G" -c user.email=t@t -c user.name=t commit-tree "$(GIT_INDEX_FILE="$T/relidx" git -C "$G" write-tree)" -p HEAD -m release)"
+printf 'SELECT 0;\n' > "$ISSUES/_20_2h/cases/cbrd_99999_rt.sql"
+git -C "$G" add "sql/_13_issues/_20_2h/cases/cbrd_99999_rt.sql"
+# A clone that has no origin/develop.
+N="$T/tcn"
+mkdir -p "$N/sql/_13_issues/_20_2h/cases"
+git init -q "$N"
+printf 'SELECT 0;\n' > "$N/sql/_13_issues/_20_2h/cases/cbrd_99999_nt.sql"
+git -C "$N" add -A
 
 # Writes a Correct Error TC at the given path and lints it.
 tc_at() {
@@ -349,8 +369,34 @@ expect "a backport at its origin/develop path in this half-year" placement true
 tc_at "$ISSUES/$HALF/cases/cbrd_99999_rel.sql"
 expect "a new case whose file name origin/develop holds only outside _13_issues" placement true
 
+# `git add` must not let a misplaced case through: git tracking a file does not put it on origin/develop.
 tc_at "$ISSUES/$HALF/cases/cbrd_99999_old.sql"
-expect "an edit to a tracked case whose file name origin/develop holds in another half-year" placement true
+expect "a backport git tracks in this half-year while origin/develop holds its name in another half-year" placement false
+says   "  ... and names the path to use" "origin/develop holds a TC of this file name at sql/_13_issues/$OLD/cases/cbrd_99999_old.sql"
+
+tc_at "$ISSUES/_20_2h/cases/cbrd_99999_tnew.sql"
+expect "a new case git tracks in an old half-year that origin/develop does not hold" placement false
+says   "  ... names the half-year rule" "wrong half-year dir"
+
+tc_at "$ISSUES/$OLD/cases/cbrd_99999_old.sql"
+expect "an edit to a tracked case at its origin/develop path in an old half-year" placement true
+
+tc_at "$ISSUES/$HALF/cases/cbrd_99999_tjoin.sql"
+expect "a new case git tracks in this half-year whose file name origin/develop does not hold" placement true
+
+tc_at "$ISSUES/_20_2h/cases/cbrd_99999_r.sql"
+expect     "an edit git does not track yet to a case only origin/release/* holds, at its path in an old half-year" placement true
+never_says "  ... and is no half-year violation" "wrong half-year dir"
+
+tc_at "$ISSUES/_20_2h/cases/cbrd_99999_rt.sql"
+expect "an edit to a tracked case only origin/release/* holds, at its path in an old half-year" placement true
+
+tc_at "$N/sql/_13_issues/_20_2h/cases/cbrd_99999_nt.sql"
+expect "a tracked case in an old half-year of a clone without origin/develop" placement true
+
+tc_at "$N/sql/_13_issues/_20_2h/cases/cbrd_99999_nu.sql"
+expect "a case git does not track in an old half-year of a clone without origin/develop" placement false
+says   "  ... names the half-year rule" "wrong half-year dir"
 
 # ── the session mark ─────────────────────────────────────────────────────────────────────────────
 # gate-stop.sh reads $HOME state, so it needs to know whether THIS session touched a testcase. This
