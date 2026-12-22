@@ -8,6 +8,7 @@
 # files, not like the checks — a header check once matched a shape the corpus never uses, and every
 # correctly authored testcase failed it.
 set -u
+export LC_ALL=C
 
 HOOK=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)/lint-sql-tc.sh
 [ -f "$HOOK" ] || { echo "test-lint-sql-tc: hook not found at $HOOK" >&2; exit 1; }
@@ -300,17 +301,70 @@ G="$T/tcg"; OLD=_20_1h
 ISSUES="$G/sql/_13_issues"
 mkdir -p "$ISSUES/$OLD/cases" "$ISSUES/_20_2h/cases" "$ISSUES/$HALF/cases" "$G/sql/_36_guava/cbrd_99999/cases"
 git init -q "$G"
+git -C "$G" config user.email t@t
+git -C "$G" config user.name t
 for f in "$ISSUES/$OLD/cases/cbrd_99999.sql" "$ISSUES/$HALF/cases/cbrd_99999_same.sql" \
          "$G/sql/_36_guava/cbrd_99999/cases/cbrd_99999_rel.sql" "$ISSUES/$OLD/cases/cbrd_99999_old.sql" \
          "$ISSUES/$OLD/cases/cbrd_99999_é.sql"; do
   printf 'SELECT 0;\n' > "$f"
 done
 git -C "$G" add -A
-git -C "$G" -c user.email=t@t -c user.name=t commit -q -m develop
+git -C "$G" commit -q -m develop
 git -C "$G" update-ref refs/remotes/origin/develop HEAD
 git -C "$G" rm -q --cached "sql/_13_issues/$OLD/cases/cbrd_99999.sql" "sql/_13_issues/$HALF/cases/cbrd_99999_same.sql"
 printf 'SELECT 0;\n' > "$ISSUES/$HALF/cases/cbrd_99999_old.sql"
-git -C "$G" add "sql/_13_issues/$HALF/cases/cbrd_99999_old.sql"
+printf 'SELECT 0;\n' > "$ISSUES/_20_2h/cases/cbrd_99999_tnew.sql"
+printf 'SELECT 0;\n' > "$ISSUES/$HALF/cases/cbrd_99999_tjoin.sql"
+git -C "$G" add "sql/_13_issues/$HALF/cases/cbrd_99999_old.sql" "sql/_13_issues/_20_2h/cases/cbrd_99999_tnew.sql" \
+  "sql/_13_issues/$HALF/cases/cbrd_99999_tjoin.sql"
+# Points a ref at a child of HEAD whose tree is HEAD's after the given update-index arguments. A
+# throwaway index keeps the work tree and the real index as they are.
+ref_after() {
+  _ref=$1; shift
+  GIT_INDEX_FILE="$T/refidx" git -C "$G" read-tree HEAD
+  GIT_INDEX_FILE="$T/refidx" git -C "$G" update-index "$@"
+  git -C "$G" update-ref "$_ref" "$(git -C "$G" commit-tree "$(GIT_INDEX_FILE="$T/refidx" git -C "$G" write-tree)" -p HEAD -m release)"
+}
+# Paths only a release branch holds. One of them, cbrd_99999_old.sql, is a name origin/develop holds in
+# another half-year: release/10.1 of cubrid-testcases holds four such paths.
+_relblob=$(printf 'SELECT 0;\n' | git -C "$G" hash-object -w --stdin)
+ref_after refs/remotes/origin/release/11.4 --add \
+  --cacheinfo "100644,$_relblob,sql/_13_issues/_20_2h/cases/cbrd_99999_relonly.sql" \
+  --cacheinfo "100644,$_relblob,sql/_13_issues/_20_2h/cases/cbrd_99999_trelonly.sql" \
+  --cacheinfo "100644,$_relblob,sql/_13_issues/_20_2h/cases/cbrd_99999_old.sql"
+printf 'SELECT 0;\n' > "$ISSUES/_20_2h/cases/cbrd_99999_trelonly.sql"
+git -C "$G" add "sql/_13_issues/_20_2h/cases/cbrd_99999_trelonly.sql"
+# Cases committed on the work branch, dated in 2020 or today. Each commit names only its paths, so what
+# else is staged stays out of it. The first commit is also in the history of origin/release/11.3,
+# which has removed its case since. log.follow is a user setting that would date a moved case by the
+# path it came from.
+git -C "$G" config log.follow true
+commit_at() {
+  _when=$1; shift
+  for p in "$@"; do printf 'SELECT 0;\n' > "$G/$p"; done
+  git -C "$G" add -- "$@"
+  if [ "$_when" = now ]; then git -C "$G" commit -q -m work -- "$@"
+  else GIT_AUTHOR_DATE=$_when git -C "$G" commit -q -m work -- "$@"; fi
+}
+commit_at 2020-12-15T10:00:00 "sql/_13_issues/_20_2h/cases/cbrd_99999_c20_baseref.sql"
+ref_after refs/remotes/origin/release/11.3 --force-remove "sql/_13_issues/_20_2h/cases/cbrd_99999_c20_baseref.sql"
+commit_at 2020-12-15T10:00:00 "sql/_13_issues/_20_2h/cases/cbrd_99999_c20.sql" "sql/_13_issues/$OLD/cases/cbrd_99999_c20_wrongdir.sql" \
+  "sql/_13_issues/_20_2h/cases/cbrd_99999_c20_untracked.sql" "sql/_13_issues/_20_2h/cases/cbrd_99999_c20_readded.sql"
+commit_at 2020-07-01T00:30:00+1400 "sql/_13_issues/_20_2h/cases/cbrd_99999_c20_tz.sql"
+commit_at 2020-06-20T10:00:00 "sql/_13_issues/$OLD/cases/cbrd_99999_c20_moved.sql"
+commit_at now "sql/_13_issues/_20_2h/cases/cbrd_99999_today.sql"
+git -C "$G" rm -q --cached "sql/_13_issues/_20_2h/cases/cbrd_99999_c20_untracked.sql"
+git -C "$G" rm -q "sql/_13_issues/_20_2h/cases/cbrd_99999_c20_readded.sql"
+git -C "$G" commit -q -m work -- "sql/_13_issues/_20_2h/cases/cbrd_99999_c20_readded.sql"
+commit_at now "sql/_13_issues/_20_2h/cases/cbrd_99999_c20_readded.sql"
+git -C "$G" mv "sql/_13_issues/$OLD/cases/cbrd_99999_c20_moved.sql" "sql/_13_issues/_20_2h/cases/cbrd_99999_c20_moved.sql"
+GIT_AUTHOR_DATE=2020-07-05T10:00:00 git -C "$G" commit -q -m work -- \
+  "sql/_13_issues/$OLD/cases/cbrd_99999_c20_moved.sql" "sql/_13_issues/_20_2h/cases/cbrd_99999_c20_moved.sql"
+NODEV="$T/tcnodev"
+mkdir -p "$NODEV/sql/_13_issues/_20_2h/cases"
+git init -q "$NODEV"
+printf 'SELECT 0;\n' > "$NODEV/sql/_13_issues/_20_2h/cases/cbrd_99999_tnodev.sql"
+git -C "$NODEV" add -A
 
 # Writes a Correct Error TC at the given path and lints it.
 tc_at() {
@@ -326,7 +380,7 @@ never_says "  ... and is no half-year violation"  "wrong half-year dir"
 tc_at "$ISSUES/_20_2h/cases/cbrd_99999_new.sql"
 expect "a new case in an old half-year that origin/develop does not hold" placement false
 says   "  ... names the half-year rule" "wrong half-year dir"
-says   "  ... and says how a backport is told apart" "A backport keeps the path its TC has on origin/develop, and origin/develop here has no such file — fetch origin develop if the develop TC is merged"
+says   "  ... and says how a backport is told apart" "A backport keeps the path its TC has on origin/develop, and neither origin/develop nor an origin/release/* branch here holds this path — fetch origin if that TC is merged"
 
 tc_at "$ISSUES/_20_2h/cases/cbrd_99999.sql"
 expect "a backport in another old half-year than its origin/develop one" placement false
@@ -349,8 +403,79 @@ expect "a backport at its origin/develop path in this half-year" placement true
 tc_at "$ISSUES/$HALF/cases/cbrd_99999_rel.sql"
 expect "a new case whose file name origin/develop holds only outside _13_issues" placement true
 
+# `git add` must not let a misplaced case through: git tracking a file does not put it on origin/develop.
 tc_at "$ISSUES/$HALF/cases/cbrd_99999_old.sql"
-expect "an edit to a tracked case whose file name origin/develop holds in another half-year" placement true
+expect "a backport git tracks in this half-year while origin/develop holds its name in another half-year" placement false
+says   "  ... and names the path to use" "origin/develop holds a TC of this file name at sql/_13_issues/$OLD/cases/cbrd_99999_old.sql"
+
+tc_at "$ISSUES/_20_2h/cases/cbrd_99999_tnew.sql"
+expect "a new case git tracks in an old half-year that origin/develop does not hold" placement false
+says   "  ... names the half-year rule" "wrong half-year dir"
+
+tc_at "$ISSUES/$OLD/cases/cbrd_99999_old.sql"
+expect "an edit to a tracked case at its origin/develop path in an old half-year" placement true
+
+tc_at "$ISSUES/$HALF/cases/cbrd_99999_tjoin.sql"
+expect "a new case git tracks in this half-year whose file name origin/develop does not hold" placement true
+
+tc_at "$ISSUES/_20_2h/cases/cbrd_99999_relonly.sql"
+expect     "an edit git does not track yet to a case only origin/release/* holds, at its path in an old half-year" placement true
+never_says "  ... and is no half-year violation" "wrong half-year dir"
+
+tc_at "$ISSUES/_20_2h/cases/cbrd_99999_trelonly.sql"
+expect "an edit to a tracked case only origin/release/* holds, at its path in an old half-year" placement true
+
+tc_at "$ISSUES/_20_2h/cases/cbrd_99999_old.sql"
+expect     "a case at its origin/release/* path while origin/develop holds its name in another half-year" placement true
+never_says "  ... and is no misplaced backport" "wrong dir for a backport"
+
+tc_at "$NODEV/sql/_13_issues/_20_2h/cases/cbrd_99999_tnodev.sql"
+expect "a tracked case in an old half-year of a clone without origin/develop" placement true
+
+tc_at "$NODEV/sql/_13_issues/_20_2h/cases/cbrd_99999_nodev.sql"
+expect "a case git does not track in an old half-year of a clone without origin/develop" placement false
+says   "  ... names the half-year rule" "wrong half-year dir"
+
+tc_at "$BUG_DIR/cbrd_99999.sql"
+never_says "a case outside any git clone prints no git error" "fatal:"
+
+# A case goes in the half-year it is written in, and a case already committed was written then.
+tc_at "$ISSUES/_20_2h/cases/cbrd_99999_c20.sql"
+expect     "an edit to a case first committed in 2020's second half, in _20_2h" placement true
+never_says "  ... and is no half-year violation" "wrong half-year dir"
+
+tc_at "$ISSUES/$OLD/cases/cbrd_99999_c20_wrongdir.sql"
+expect "a case first committed in 2020's second half, in $OLD" placement false
+says   "  ... names the half-year of that commit" "a new case goes in _20_2h"
+
+tc_at "$ISSUES/_20_2h/cases/cbrd_99999_today.sql"
+expect "a case first committed today, in an old half-year" placement false
+says   "  ... names this half-year" "a new case goes in $HALF"
+
+tc_at "$ISSUES/_20_2h/cases/cbrd_99999_c20_untracked.sql"
+expect "a case committed in 2020 that git no longer tracks, in _20_2h" placement false
+
+tc_at "$ISSUES/_20_2h/cases/cbrd_99999_c20_readded.sql"
+expect "a case first committed in 2020, removed and committed again today, in _20_2h" placement true
+
+tc_at "$ISSUES/_20_2h/cases/cbrd_99999_c20_moved.sql"
+expect "a case first committed in $OLD and moved into _20_2h in July 2020, under log.follow" placement true
+
+tc_at "$ISSUES/_20_2h/cases/cbrd_99999_c20_tz.sql"
+expect "a case committed on 1 July 2020 by its author's clock, 30 June in UTC, in _20_2h" placement true
+
+tc_at "$ISSUES/_20_2h/cases/cbrd_99999_c20_baseref.sql"
+expect "a case whose 2020 commit origin/release/* also has and has removed since, in _20_2h" placement true
+
+tc_at "$ISSUES/$HALF/cases/cbrd_99999_relonly.sql"
+expect     "a case in this half-year whose name only origin/release/* holds, at another path" placement true
+never_says "  ... and is no misplaced backport" "wrong dir for a backport"
+
+# Not fixed yet: the manifest is per issue, so the case file written last sets lint.*.
+tc_at "$ISSUES/$HALF/cases/cbrd_99999.sql"
+{ good_header CBRD-99999; body; } > "$ISSUES/$HALF/cases/cbrd_99999_join.sql"
+lint "$ISSUES/$HALF/cases/cbrd_99999_join.sql"
+expect "a misplaced case file, then a well-placed one of the same issue" placement true
 
 # ── the session mark ─────────────────────────────────────────────────────────────────────────────
 # gate-stop.sh reads $HOME state, so it needs to know whether THIS session touched a testcase. This
