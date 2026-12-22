@@ -164,7 +164,7 @@ esac
 # 2024-07-30, _25_1h 2025-01-15, _25_2h 2025-08-07, _26_1h 2026-01-19) while the issues inside span
 # other years. The rule as written said only "{yy} = 2-digit year" and a run put a 2026-07 TC in
 # _25_2h, the same ambiguity that once sent bug TCs to a release dir.
-# Only a NEW case file has to land in the current half-year: old dirs keep receiving edits to
+# Only a NEW case file has to land in the half-year it is written in: old dirs keep receiving edits to
 # existing TCs long after they stop receiving new cases, and flagging those would be noise.
 # An existing TC is a file at its path on origin/develop or on an origin/release/* branch, because a
 # release branch holds _13_issues TCs that develop never got. Git tracking the file does not make it
@@ -177,6 +177,7 @@ esac
 halfyear=true
 _devtc=""
 _curhy="_$(date +%y)_$([ "$(date +%-m)" -le 6 ] && echo 1 || echo 2)h"
+_wrhy=$_curhy
 if [ "$_tree" = issues ]; then
   _hy=$(printf '%s' "$FILE" | sed -n 's#.*/sql/_13_issues/\([^/]*\)/cases/.*#\1#p')
   _cdir=$(dirname "$FILE")
@@ -185,14 +186,23 @@ if [ "$_tree" = issues ]; then
       $(git -C "$_cdir" for-each-ref --format='%(refname)' refs/remotes/origin/release 2>/dev/null); do
     git -C "$_cdir" cat-file -e "$_ref:./${FILE##*/}" 2>/dev/null && { _held=true; break; }
   done
+  _tracked=false
+  git -C "$_cdir" ls-files --error-unmatch "$FILE" >/dev/null 2>&1 && _tracked=true
   if [ -n "$_hy" ] && [ "$_held" = false ] \
-     && { git -C "$_cdir" rev-parse -q --verify refs/remotes/origin/develop >/dev/null 2>&1 \
-          || ! git -C "$_cdir" ls-files --error-unmatch "$FILE" >/dev/null 2>&1; }; then
+     && { [ "$_tracked" = false ] || git -C "$_cdir" rev-parse -q --verify refs/remotes/origin/develop >/dev/null 2>&1; }; then
     # Without --full-tree, ls-tree run from a subdirectory lists only that subdirectory. Without -z,
     # it quotes a name that is not ASCII.
     _devtc=$(git -C "$_cdir" ls-tree -r -z --full-tree --name-only "origin/develop:../../" 2>/dev/null \
       | tr '\0' '\n' | awk -F/ -v n="${FILE##*/}" 'NF == 3 && $2 == "cases" && $3 == n { print; exit }')
-    [ -n "$_devtc" ] || [ "$_hy" = "$_curhy" ] || halfyear=false
+    # A committed case was written when its first commit was authored, so an edit after the half-year
+    # turns, while its PR is still open, does not ask to move it. Only a commit dates a case: a case
+    # that is only `git add`ed is written today.
+    if [ "$_tracked" = true ]; then
+      _ym=$(git -C "$_cdir" log --diff-filter=A --format=%ad --date=format-local:'%y %m' HEAD \
+        -- "./${FILE##*/}" 2>/dev/null | tail -1)
+      [ -z "$_ym" ] || _wrhy="_${_ym% *}_$([ "${_ym#* }" -le 6 ] && echo 1 || echo 2)h"
+    fi
+    [ -n "$_devtc" ] || [ "$_hy" = "$_wrhy" ] || halfyear=false
   fi
 fi
 
@@ -233,7 +243,7 @@ probs=""
 [ "$_dkind" = params ] && probs="$probs a line starts with \`\$\`, which CTP parses as a bind-parameter list, and its \$type/\$value parts do not pair up — the parse throws and every statement after it is dropped — $_dwhere;"
 [ "$_dkind" = connid ] && probs="$probs a statement starts with \`@\` and contains \`:\`, so CTP takes everything up to that colon as a connection id and deletes it — use the \`@<conn>:\` prefix form, or move the \`@\` off the line start — $_dwhere;"
 [ "$_pwhy" = tree ]     && probs="$probs wrong tree: a bug fix (Correct Error) belongs in sql/_13_issues/_{yy}_{1|2}h/cases/ regardless of its version fields, not in a release dir (create the half-year dir if it does not exist yet) — see create-sql's directory convention;"
-[ "$_pwhy" = halfyear ] && probs="$probs wrong half-year dir: a new case goes in $_curhy (the half-year you are writing it in), not $_hy — no date on the issue selects this dir; create $_curhy if it does not exist yet. A backport keeps the path its TC has on origin/develop, and neither origin/develop nor an origin/release/* branch here holds this path — fetch origin if that TC is merged;"
+[ "$_pwhy" = halfyear ] && probs="$probs wrong half-year dir: a new case goes in $_wrhy (the half-year it is written in: its first commit, or today before it is committed), not $_hy — no date on the issue selects this dir; create $_wrhy if it does not exist yet. A backport keeps the path its TC has on origin/develop, and neither origin/develop nor an origin/release/* branch here holds this path — fetch origin if that TC is merged;"
 [ "$_pwhy" = backport ] && probs="$probs wrong dir for a backport: origin/develop holds a TC of this file name at sql/_13_issues/$_devtc, and a backport keeps that path — write it there, not in $_hy. A new case needs a file name that origin/develop does not hold under sql/_13_issues/;"
 [ "$placement" = null ]  && probs="$probs placement unverifiable: record select.issue_type in the manifest during Select, so the tree can be checked against the issue type;"
 _msg=""

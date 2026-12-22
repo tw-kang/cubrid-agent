@@ -326,6 +326,26 @@ git -C "$G" update-ref refs/remotes/origin/release/11.4 \
   "$(git -C "$G" -c user.email=t@t -c user.name=t commit-tree "$(GIT_INDEX_FILE="$T/relidx" git -C "$G" write-tree)" -p HEAD -m release)"
 printf 'SELECT 0;\n' > "$ISSUES/_20_2h/cases/cbrd_99999_trelonly.sql"
 git -C "$G" add "sql/_13_issues/_20_2h/cases/cbrd_99999_trelonly.sql"
+# Cases committed on the work branch: two written in 2020's second half, one written today. The commit
+# names only its paths, so what else is staged stays out of it.
+commit_at() {  # commit_at <author date|now> <path under $G>...
+  _when=$1; shift
+  for p in "$@"; do printf 'SELECT 0;\n' > "$G/$p"; done
+  git -C "$G" add -- "$@"
+  if [ "$_when" = now ]; then git -C "$G" -c user.email=t@t -c user.name=t commit -q -m work -- "$@"
+  else GIT_AUTHOR_DATE=$_when git -C "$G" -c user.email=t@t -c user.name=t commit -q -m work -- "$@"; fi
+}
+commit_at 2020-12-15T10:00:00 "sql/_13_issues/_20_2h/cases/cbrd_99999_c20.sql" "sql/_13_issues/$OLD/cases/cbrd_99999_c20w.sql" \
+  "sql/_13_issues/_20_2h/cases/cbrd_99999_c20u.sql" "sql/_13_issues/_20_2h/cases/cbrd_99999_c20d.sql" \
+  "sql/_13_issues/$OLD/cases/cbrd_99999_c20m.sql"
+commit_at now "sql/_13_issues/_20_2h/cases/cbrd_99999_cnow.sql"
+git -C "$G" rm -q --cached "sql/_13_issues/_20_2h/cases/cbrd_99999_c20u.sql"
+git -C "$G" rm -q "sql/_13_issues/_20_2h/cases/cbrd_99999_c20d.sql"
+git -C "$G" -c user.email=t@t -c user.name=t commit -q -m work -- "sql/_13_issues/_20_2h/cases/cbrd_99999_c20d.sql"
+commit_at now "sql/_13_issues/_20_2h/cases/cbrd_99999_c20d.sql"
+git -C "$G" mv "sql/_13_issues/$OLD/cases/cbrd_99999_c20m.sql" "sql/_13_issues/_20_2h/cases/cbrd_99999_c20m.sql"
+GIT_AUTHOR_DATE=2020-12-20T10:00:00 git -C "$G" -c user.email=t@t -c user.name=t commit -q -m work -- \
+  "sql/_13_issues/$OLD/cases/cbrd_99999_c20m.sql" "sql/_13_issues/_20_2h/cases/cbrd_99999_c20m.sql"
 NODEV="$T/tcnodev"
 mkdir -p "$NODEV/sql/_13_issues/_20_2h/cases"
 git init -q "$NODEV"
@@ -400,6 +420,28 @@ says   "  ... names the half-year rule" "wrong half-year dir"
 
 tc_at "$BUG_DIR/cbrd_99999.sql"
 never_says "a case outside any git clone prints no git error" "fatal:"
+
+# A case goes in the half-year it is written in, and a case already committed was written then.
+tc_at "$ISSUES/_20_2h/cases/cbrd_99999_c20.sql"
+expect     "an edit to a case first committed in 2020's second half, in _20_2h" placement true
+never_says "  ... and is no half-year violation" "wrong half-year dir"
+
+tc_at "$ISSUES/$OLD/cases/cbrd_99999_c20w.sql"
+expect "a case first committed in 2020's second half, in $OLD" placement false
+says   "  ... names the half-year of that commit" "a new case goes in _20_2h"
+
+tc_at "$ISSUES/_20_2h/cases/cbrd_99999_cnow.sql"
+expect "a case first committed today, in an old half-year" placement false
+says   "  ... names this half-year" "a new case goes in $HALF"
+
+tc_at "$ISSUES/_20_2h/cases/cbrd_99999_c20u.sql"
+expect "a case committed in 2020 that git no longer tracks, in _20_2h" placement false
+
+tc_at "$ISSUES/_20_2h/cases/cbrd_99999_c20d.sql"
+expect "a case first committed in 2020, removed and committed again today, in _20_2h" placement true
+
+tc_at "$ISSUES/_20_2h/cases/cbrd_99999_c20m.sql"
+expect "a case moved into _20_2h by a commit of 2020's second half" placement true
 
 # ── the session mark ─────────────────────────────────────────────────────────────────────────────
 # gate-stop.sh reads $HOME state, so it needs to know whether THIS session touched a testcase. This

@@ -14,8 +14,11 @@ All notable changes to cubrid-agent are documented here. The format follows
   was `git add`ed and written again. Now the placement check fails and the submit gate blocks it.
   A path that only an `origin/release/*` branch holds passes whether git tracks the file or not,
   because release branches hold `sql/_13_issues/` TCs that `origin/develop` does not have. A
-  clone without `origin/develop` still skips a file git tracks. The half-year message now says
-  to fetch `origin`, not only `origin develop`, when that TC is merged.
+  clone without `origin/develop` still skips a file git tracks. A committed file has to be in the
+  half-year of the author date of the first commit that added it, so an edit after the half-year
+  turns does not ask to move it; a file not committed yet has to be in the current half-year, as
+  before. The half-year message names that half-year, and it now says to fetch `origin`, not only
+  `origin develop`, when that TC is merged.
 
 ## [1.3.0] - 2026-12-21
 
