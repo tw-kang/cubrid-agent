@@ -7,6 +7,8 @@ All notable changes to cubrid-agent are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-22
+
 - (minor) **The lint hook checks the half-year and backport path of a TC file git already
   tracks.** For a `cbrd_*.sql` file under `sql/_13_issues/<half-year>/cases/`, these checks skip
   only a file that `origin/develop` or an `origin/release/*` branch of its clone holds at the same
