@@ -181,9 +181,9 @@ _wrhy=$_curhy
 if [ "$_tree" = issues ]; then
   _hy=$(printf '%s' "$FILE" | sed -n 's#.*/sql/_13_issues/\([^/]*\)/cases/.*#\1#p')
   _cdir=$(dirname "$FILE")
+  _bases="refs/remotes/origin/develop $(git -C "$_cdir" for-each-ref --format='%(refname)' refs/remotes/origin/release 2>/dev/null)"
   _held=false
-  for _ref in refs/remotes/origin/develop \
-      $(git -C "$_cdir" for-each-ref --format='%(refname)' refs/remotes/origin/release 2>/dev/null); do
+  for _ref in $_bases; do
     git -C "$_cdir" cat-file -e "$_ref:./${FILE##*/}" 2>/dev/null && { _held=true; break; }
   done
   _tracked=false
@@ -194,11 +194,12 @@ if [ "$_tree" = issues ]; then
     # it quotes a name that is not ASCII.
     _devtc=$(git -C "$_cdir" ls-tree -r -z --full-tree --name-only "origin/develop:../../" 2>/dev/null \
       | tr '\0' '\n' | awk -F/ -v n="${FILE##*/}" 'NF == 3 && $2 == "cases" && $3 == n { print; exit }')
-    # A committed case was written when its first commit was authored, so an edit after the half-year
-    # turns, while its PR is still open, does not ask to move it. Only a commit dates a case: a case
-    # that is only `git add`ed is written today.
+    # A committed case was written when its first commit on this branch was authored, so an edit after
+    # the half-year turns, while its PR is still open, does not ask to move it. Only a commit dates a
+    # case: a case that is only `git add`ed is written today. A commit the base refs have is not this
+    # branch's, and leaving their history out keeps the walk short.
     if [ "$_tracked" = true ]; then
-      _ym=$(git -C "$_cdir" log --diff-filter=A --format=%ad --date=format-local:'%y %m' HEAD \
+      _ym=$(git -C "$_cdir" log --diff-filter=A --format=%ad --date=format-local:'%y %m' HEAD --not $_bases \
         -- "./${FILE##*/}" 2>/dev/null | tail -1)
       [ -z "$_ym" ] || _wrhy="_${_ym% *}_$([ "${_ym#* }" -le 6 ] && echo 1 || echo 2)h"
     fi

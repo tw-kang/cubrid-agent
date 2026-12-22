@@ -326,8 +326,9 @@ git -C "$G" update-ref refs/remotes/origin/release/11.4 \
   "$(git -C "$G" -c user.email=t@t -c user.name=t commit-tree "$(GIT_INDEX_FILE="$T/relidx" git -C "$G" write-tree)" -p HEAD -m release)"
 printf 'SELECT 0;\n' > "$ISSUES/_20_2h/cases/cbrd_99999_trelonly.sql"
 git -C "$G" add "sql/_13_issues/_20_2h/cases/cbrd_99999_trelonly.sql"
-# Cases committed on the work branch: two written in 2020's second half, one written today. The commit
-# names only its paths, so what else is staged stays out of it.
+# Cases committed on the work branch, dated in 2020's second half or today. Each commit names only its
+# paths, so what else is staged stays out of it. The first commit is also in the history of
+# origin/release/11.3, which has removed its case since.
 commit_at() {  # commit_at <author date|now> <path under $G>...
   _when=$1; shift
   for p in "$@"; do printf 'SELECT 0;\n' > "$G/$p"; done
@@ -335,6 +336,11 @@ commit_at() {  # commit_at <author date|now> <path under $G>...
   if [ "$_when" = now ]; then git -C "$G" -c user.email=t@t -c user.name=t commit -q -m work -- "$@"
   else GIT_AUTHOR_DATE=$_when git -C "$G" -c user.email=t@t -c user.name=t commit -q -m work -- "$@"; fi
 }
+commit_at 2020-12-15T10:00:00 "sql/_13_issues/_20_2h/cases/cbrd_99999_cbase.sql"
+GIT_INDEX_FILE="$T/baseidx" git -C "$G" read-tree HEAD
+GIT_INDEX_FILE="$T/baseidx" git -C "$G" update-index --force-remove "sql/_13_issues/_20_2h/cases/cbrd_99999_cbase.sql"
+git -C "$G" update-ref refs/remotes/origin/release/11.3 \
+  "$(git -C "$G" -c user.email=t@t -c user.name=t commit-tree "$(GIT_INDEX_FILE="$T/baseidx" git -C "$G" write-tree)" -p HEAD -m release)"
 commit_at 2020-12-15T10:00:00 "sql/_13_issues/_20_2h/cases/cbrd_99999_c20.sql" "sql/_13_issues/$OLD/cases/cbrd_99999_c20w.sql" \
   "sql/_13_issues/_20_2h/cases/cbrd_99999_c20u.sql" "sql/_13_issues/_20_2h/cases/cbrd_99999_c20d.sql" \
   "sql/_13_issues/$OLD/cases/cbrd_99999_c20m.sql"
@@ -442,6 +448,9 @@ expect "a case first committed in 2020, removed and committed again today, in _2
 
 tc_at "$ISSUES/_20_2h/cases/cbrd_99999_c20m.sql"
 expect "a case moved into _20_2h by a commit of 2020's second half" placement true
+
+tc_at "$ISSUES/_20_2h/cases/cbrd_99999_cbase.sql"
+expect "a case whose 2020 commit origin/release/* also has, in _20_2h" placement false
 
 # ── the session mark ─────────────────────────────────────────────────────────────────────────────
 # gate-stop.sh reads $HOME state, so it needs to know whether THIS session touched a testcase. This
